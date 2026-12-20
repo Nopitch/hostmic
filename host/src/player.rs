@@ -39,6 +39,16 @@ use windows::{
     core::{GUID, HRESULT, PCWSTR, w},
 };
 
+/// Same as `HRESULT::from_win32`, removed in windows-result 0.101:
+/// maps a Win32 error code to an HRESULT with severity error and facility WIN32 (7).
+fn hresult_from_win32(error: u32) -> HRESULT {
+    HRESULT(if error.cast_signed() <= 0 {
+        error.cast_signed()
+    } else {
+        ((error & 0x0000_FFFF) | (7 << 16) | 0x8000_0000).cast_signed()
+    })
+}
+
 use crate::{
     Advance, Device, Error, Host,
     clock::{self, Anchor, Due},
@@ -378,7 +388,7 @@ impl Player {
             })
             .map_err(|error| Error::Os {
                 call: "CreateThread",
-                error: windows::core::Error::from_hresult(HRESULT::from_win32(
+                error: windows::core::Error::from_hresult(hresult_from_win32(
                     error
                         .raw_os_error()
                         .and_then(|code| u32::try_from(code).ok())

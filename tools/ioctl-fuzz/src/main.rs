@@ -102,6 +102,16 @@ use windows::{
     core::{GUID, HSTRING, PCWSTR, PWSTR},
 };
 
+/// Same as `HRESULT::from_win32`, removed in windows-result 0.101:
+/// maps a Win32 error code to an HRESULT with severity error and facility WIN32 (7).
+fn hresult_from_win32(error: u32) -> windows::core::HRESULT {
+    windows::core::HRESULT(if error.cast_signed() <= 0 {
+        error.cast_signed()
+    } else {
+        ((error & 0x0000_FFFF) | (7 << 16) | 0x8000_0000).cast_signed()
+    })
+}
+
 const USAGE: &str = "usage: ioctl-fuzz [--seconds N] [--seed S] [--threads T] [--processes P]";
 
 /// The six host interface codes, with their input and output sizes.
@@ -767,7 +777,7 @@ fn overlapped_control(
         )
     };
     if let Err(error) = &done
-        && error.code() == windows::core::HRESULT::from_win32(WAIT_TIMEOUT.0)
+        && error.code() == hresult_from_win32(WAIT_TIMEOUT.0)
     {
         println!(
             "UNEXPECTED requests: an overlapped request ({code:#010x}) was still pending after 10 s"
