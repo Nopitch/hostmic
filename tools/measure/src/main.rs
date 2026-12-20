@@ -332,6 +332,7 @@ fn find_endpoint(needle: &str) -> Result<(IMMDevice, String), String> {
         // SAFETY: a valid PROPVARIANT owned here.
         let name = unsafe { PropVariantToBSTR(&raw const value) }
             .map_err(|e| format!("friendly name: {e}"))?
+            .display()
             .to_string();
         if name.to_lowercase().contains(&needle) {
             return Ok((device, name));

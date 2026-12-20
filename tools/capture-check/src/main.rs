@@ -175,7 +175,7 @@ fn friendly_name(device: &IMMDevice) -> Result<String, String> {
     // SAFETY: `value` is a valid PROPVARIANT owned here.
     let name = unsafe { PropVariantToBSTR(&raw const value) }
         .map_err(|e| format!("friendly name: {e}"))?;
-    Ok(name.to_string())
+    Ok(name.display().to_string())
 }
 
 /// Records `options.seconds` seconds; returns the recording and the frame rate.
