@@ -197,7 +197,60 @@ measurements, lessons — moved unchanged to [docs/history.md](docs/history.md).
     checksums.
   - The badge requirements on releases (below, "OpenSSF Best Practices badge") apply as well.
 - **M8, Résonnance:** in Résonnance's repository, an output "Résonnance microphone (hostmic)"
-  replacing the virtual cable.
+  replacing the virtual cable. Two topics, one pull request each: the caller-driven clock
+  (#69, designed below), then Résonnance on the low layer in the test VM (#70), whose side of
+  hostmic is the ABI corrections it calls for.
+  *Design of #69, the caller-driven clock (2026-12-20):*
+  - **Why.** The reference loop is clocked by the performance counter. A host that forwards a
+    physical microphone has another clock, the microphone's; two clocks drift apart, so the
+    buffer slowly fills or empties and, sooner or later, a period is dropped or repeated. Such
+    a host advances hostmic at its own pace and corrects the residual drift.
+  - **The caller drives; the crate decides.** The low layer already lets the caller drive:
+    `Host::write` copies frames and advances when called, so a host with a loop of its own
+    needs no `Player`. What #69 adds is the decision code around it, in a new module
+    (`host/src/drive.rs`, no system calls): given the caller's block (its frames and the
+    caller-clock timestamp of its first frame), a `Drive` state returns how many frames to
+    write now and whether any are dropped or repeated, and the caller's thread executes the
+    write. The `Player` and its timer stay the default for hosts without their own clock.
+  - **The correction ratio.** A signed parts-per-million figure in an `AtomicI32`, clamped to
+    ±50 000 ppm (±5 %), default 0: how far the caller's clock runs from the stream's nominal
+    rate, (caller − nominal) / nominal × 10⁶. The caller measures its clock against the
+    performance counter (a pure helper estimates the ppm from two anchor pairs) and reads and
+    adjusts the ratio at run time (`Drive::correction_ppm`, `Drive::set_correction_ppm`), as
+    professional virtual cables offer. The policy spreads what the ratio implies evenly over
+    time, with a Bresenham accumulator: +1000 ppm at 48 kHz drops one frame every 20 ms
+    (a fast caller clock fills the buffer, so positive ppm drops; negative ppm repeats), not
+    48 frames at once.
+  - **The fill level.** The steady-state ratio cannot know the residual error, so the policy
+    also watches the buffer's fill level: frames the host advanced that the audio engine has
+    not read yet. Only the driver knows the engine's read position, so the ABI grows one
+    counter, `Stats::frames_buffered`, computed in the driver from its read cursor (the ABI
+    version is bumped; the driver, `hostmic-abi` and the crate move together). Above a high
+    watermark the policy drops whatever the ratio did not already; below a low watermark it
+    repeats the last frame; between them the ratio alone rules. The watermarks are fractions
+    of the buffer (defaults: a quarter and three quarters), set at attach.
+  - **Counters.** The driven mode reports, read from any thread like `PlayerStats`:
+    `correction_ppm`, `frames_buffered` (from the driver's `Stats`), frames written, dropped
+    and repeated, and the existing refusals. The ratio's value and the fill level are thus in
+    the counters, as #69 asks.
+  - **The real-time rule holds.** The caller's audio thread only reads atomics (the ratio, the
+    policy's accumulator) and writes; a control thread, outside the real-time path, reads
+    `GET_STATS` at about 10 Hz and trims the ratio and the watermarks. No allocation, no lock,
+    no I/O in the audio path.
+  - **Drop/repeat first, resampling later.** Dropping or repeating a frame clicks; linear
+    resampling would not, but it is more code in the real-time path. #69 ships drop/repeat,
+    pure and unit-tested; if the VM measurements hear the clicks, resampling is a follow-up.
+  - **`measure` gains a drifting clock.** `measure drift --ppm ±1000` feeds the driven path a
+    synthetic caller clock off by a set amount (±0.1 %) and runs the correction loop; done
+    when it runs 30 minutes in the test VM with 0 crackle and the fill level staying in
+    bounds (the VM runs are the maintainer's).
+  - **Fuzzing.** The policy's pure functions take caller-controlled values (ppm, fill level,
+    block sizes): fuzz targets in `fuzz/` cover them, as the ABI decoders are covered.
+  Pull requests, one at a time: the ABI counter (`Stats::frames_buffered`, driver and
+  `hostmic-abi` together); the crate's driven clock (module, ratio, policy, counters); the
+  policy's fuzz target; `measure drift`; the closing notes. Done when the pure parts are
+  unit-tested and fuzzed, and `measure drift` runs 30 minutes in the test VM with 0 crackle,
+  the fill level in bounds.
 
 ## Roadmap
 
@@ -209,7 +262,7 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
    `docs/history.md`, so that the plan reads as what is decided and what comes next.
 2. **M8, the first real host** (GitHub milestone "M8: first real host"):
    - a clock driven by the caller in the host crate, with a correction ratio, for a host clocked
-     by a physical microphone (#69, carried over from M5);
+     by a physical microphone (#69, carried over from M5; design in PLAN.md, M8);
    - Résonnance on the low layer, in the test VM, measured against the virtual cable it replaces;
      hostmic's side is the ABI corrections it calls for (#70).
 3. **0.1, a test release** (GitHub milestone "0.1: test release"):
