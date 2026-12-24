@@ -334,7 +334,9 @@ fn opens(path: &str, findings: &mut Findings) -> Result<(), String> {
     }
     drop((both, read, write));
     match low_integrity(path) {
-        Ok(0) => println!("opens      low integrity: reading allowed, writing refused (open, duplicate)"),
+        Ok(0) => {
+            println!("opens      low integrity: reading allowed, writing refused (open, duplicate)")
+        }
         Ok(code) => findings.note(&format!(
             "opens: the low-integrity probe reported {code:#x}"
         )),

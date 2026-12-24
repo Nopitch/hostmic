@@ -296,8 +296,8 @@ C:\Windows\hostmic\ioctl-fuzz.exe --seconds 60
 
 It prints its seed (`--seed` replays the same choices), then one line per phase: `opens`
 (read, write and read-write opens and what each allows; opens with a trailing name or relative
-to a handle, refused; a low-integrity process may read, not write; a read
-handle duplicated with the right to write, refused at either integrity level), `codes` (every vendor
+to a handle, refused; a low-integrity process may read, not write; a read handle
+duplicated with the right to write, refused at either integrity level), `codes` (every vendor
 control code, method and access, and random ones: only the six host interface codes succeed),
 `sizes` (the six codes with every size around theirs, invalid buffer addresses, and `ATTACH`
 with handle values that are not a usable event), `requests` (read, write, flush, lock,
