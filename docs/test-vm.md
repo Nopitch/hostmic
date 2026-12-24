@@ -66,14 +66,16 @@ shutdown /r /t 0
 ```
 
 After the restart, the desktop shows "Test Mode". Copy the package and `devcon` in, then take
-a checkpoint (host):
+a checkpoint (host). Everything goes under `C:\Windows\hostmic`, because it runs elevated in the
+VM: only administrators and the system can write there, while a folder that `Copy-VMFile` creates
+directly under `C:\` lets every authenticated user modify its files.
 
 ```powershell
 $src = 'target\debug\hostmic_driver_package'
 foreach ($f in 'hostmic_driver.sys','hostmic_driver.inf','hostmic_driver.cat','WDRLocalTestCert.cer') {
-  Copy-VMFile hostmic-test -SourcePath "$src\$f" -DestinationPath "C:\hostmic\$f" -FileSource Host -CreateFullPath -Force
+  Copy-VMFile hostmic-test -SourcePath "$src\$f" -DestinationPath "C:\Windows\hostmic\$f" -FileSource Host -CreateFullPath -Force
 }
-Copy-VMFile hostmic-test -SourcePath 'C:\Program Files (x86)\Windows Kits\10\Tools\10.0.26100.0\x64\devcon.exe' -DestinationPath 'C:\hostmic\devcon.exe' -FileSource Host -CreateFullPath -Force
+Copy-VMFile hostmic-test -SourcePath 'C:\Program Files (x86)\Windows Kits\10\Tools\10.0.26100.0\x64\devcon.exe' -DestinationPath 'C:\Windows\hostmic\devcon.exe' -FileSource Host -CreateFullPath -Force
 Checkpoint-VM hostmic-test -SnapshotName 'clean-testsigning'
 ```
 
@@ -88,7 +90,7 @@ release packages of every run as an artifact (`hostmic-driver-<commit>`, kept 14
 ```powershell
 $src = 'target\debug\hostmic_driver_package'
 foreach ($f in 'hostmic_driver.sys','hostmic_driver.inf','hostmic_driver.cat','WDRLocalTestCert.cer') {
-  Copy-VMFile hostmic-test -SourcePath "$src\$f" -DestinationPath "C:\hostmic\pkg\$f" -FileSource Host -CreateFullPath -Force
+  Copy-VMFile hostmic-test -SourcePath "$src\$f" -DestinationPath "C:\Windows\hostmic\pkg\$f" -FileSource Host -CreateFullPath -Force
 }
 ```
 
@@ -96,14 +98,14 @@ Trust the test certificate, in the VM only (`-f` creates the `TrustedPublisher` 
 on a fresh install):
 
 ```powershell
-certutil -addstore Root C:\hostmic\pkg\WDRLocalTestCert.cer
-certutil -f -addstore TrustedPublisher C:\hostmic\pkg\WDRLocalTestCert.cer
+certutil -addstore Root C:\Windows\hostmic\pkg\WDRLocalTestCert.cer
+certutil -f -addstore TrustedPublisher C:\Windows\hostmic\pkg\WDRLocalTestCert.cer
 ```
 
 Then install and check:
 
 ```powershell
-C:\hostmic\devcon.exe install C:\hostmic\pkg\hostmic_driver.inf root\hostmic
+C:\Windows\hostmic\devcon.exe install C:\Windows\hostmic\pkg\hostmic_driver.inf root\hostmic
 Get-PnpDevice -FriendlyName hostmic | Format-List FriendlyName,Status,Class,InstanceId,Problem
 sc.exe query hostmic
 Get-PnpDevice -Class AudioEndpoint | Format-Table FriendlyName,Status
@@ -118,11 +120,11 @@ audio and topology; `WaveMic`: audio, capture and real time).
 
 `tools/capture-check` records the endpoint through shared-mode WASAPI and checks the tone.
 Build it on the host (`cargo build -p hostmic-capture-check --release`), copy
-`target\release\capture-check.exe` to `C:\hostmic\`, then in the VM:
+`target\release\capture-check.exe` to `C:\Windows\hostmic\`, then in the VM:
 
 ```powershell
-$h = Start-Process C:\hostmic\test-host.exe -ArgumentList '--seconds','70' -PassThru -WindowStyle Hidden
-C:\hostmic\capture-check.exe --seconds 60
+$h = Start-Process C:\Windows\hostmic\test-host.exe -ArgumentList '--seconds','70' -PassThru -WindowStyle Hidden
+C:\Windows\hostmic\capture-check.exe --seconds 60
 ```
 
 From milestone M4 the microphone is unplugged without a host and the driver produces no
@@ -139,8 +141,8 @@ version captures them; run it in the foreground (redirected, it writes only its 
 a background job reinstalls the device:
 
 ```powershell
-$j = Start-Job { Start-Sleep 8; C:\hostmic\devcon.exe remove root\hostmic; Start-Sleep 3; C:\hostmic\devcon.exe install C:\hostmic\pkg\hostmic_driver.inf root\hostmic }
-C:\hostmic\dbgviewcli64.exe --accepteula -k -v --no-banner -i *hostmic* --duration 35
+$j = Start-Job { Start-Sleep 8; C:\Windows\hostmic\devcon.exe remove root\hostmic; Start-Sleep 3; C:\Windows\hostmic\devcon.exe install C:\Windows\hostmic\pkg\hostmic_driver.inf root\hostmic }
+C:\Windows\hostmic\dbgviewcli64.exe --accepteula -k -v --no-banner -i *hostmic* --duration 35
 ```
 
 ## 6. Check the host interface (VM, elevated)
@@ -148,12 +150,12 @@ C:\hostmic\dbgviewcli64.exe --accepteula -k -v --no-banner -i *hostmic* --durati
 From milestone M4 the adapter has a child device, "hostmic host interface"
 (`HOSTMIC\Host\…`), which carries the host interface `{B2BFAFAE-4F0A-4295-B39B-E6B9F62EE08A}`.
 Build `tools/hostmic-ctl` on the host (`cargo build -p hostmic-ctl --release`), copy
-`target\release\hostmic-ctl.exe` to `C:\hostmic\`, then in the VM:
+`target\release\hostmic-ctl.exe` to `C:\Windows\hostmic\`, then in the VM:
 
 ```powershell
 Get-PnpDevice -PresentOnly | Where-Object InstanceId -like HOSTMIC*
 pnputil /enum-interfaces /class '{B2BFAFAE-4F0A-4295-B39B-E6B9F62EE08A}'
-C:\hostmic\hostmic-ctl.exe info
+C:\Windows\hostmic\hostmic-ctl.exe info
 ```
 
 Expected: the device `OK` (no setup class: it is a raw device, started without a driver); the
@@ -164,9 +166,9 @@ The interface is open to the system, administrators and interactive users only. 
 anyone else is refused, run the tool as `NETWORK SERVICE` through a scheduled task:
 
 ```powershell
-$a = New-ScheduledTaskAction -Execute cmd.exe -Argument '/c C:\hostmic\hostmic-ctl.exe info > C:\hostmic\ns.txt 2>&1'
+$a = New-ScheduledTaskAction -Execute cmd.exe -Argument '/c C:\Windows\hostmic\hostmic-ctl.exe info > C:\Windows\Temp\ns.txt 2>&1'
 Register-ScheduledTask -TaskName hmicns -Action $a -User 'NT AUTHORITY\NETWORK SERVICE' -Force
-Start-ScheduledTask hmicns; Start-Sleep 4; Get-Content C:\hostmic\ns.txt
+Start-ScheduledTask hmicns; Start-Sleep 4; Get-Content C:\Windows\Temp\ns.txt
 Unregister-ScheduledTask hmicns -Confirm:$false
 ```
 
@@ -181,16 +183,16 @@ the stream runs, a thread registered with MMCSS writes the frames due by the per
 into the shared buffer, about a millisecond per `ADVANCE`. It prints a `host` line whenever the
 attachment or the stream's state changed, the player's counters once a second, and at the end
 the driver's counters. Build it on the host (`cargo build -p hostmic-test-host --release`), copy
-`target\release\test-host.exe` to `C:\hostmic\`, then in the VM run it in the background while
+`target\release\test-host.exe` to `C:\Windows\hostmic\`, then in the VM run it in the background while
 recording:
 
 ```powershell
-$p = Start-Process C:\hostmic\test-host.exe -ArgumentList '--seconds','45' -RedirectStandardOutput C:\hostmic\h.txt -PassThru -WindowStyle Hidden
+$p = Start-Process C:\Windows\hostmic\test-host.exe -ArgumentList '--seconds','45' -RedirectStandardOutput C:\Windows\hostmic\h.txt -PassThru -WindowStyle Hidden
 Start-Sleep 2
-C:\hostmic\test-host.exe --seconds 2
-$c = Start-Job { C:\hostmic\capture-check.exe --seconds 30 }
-Start-Sleep 12; C:\hostmic\hostmic-ctl.exe status
-Receive-Job $c -Wait; $p | Wait-Process; Get-Content C:\hostmic\h.txt
+C:\Windows\hostmic\test-host.exe --seconds 2
+$c = Start-Job { C:\Windows\hostmic\capture-check.exe --seconds 30 }
+Start-Sleep 12; C:\Windows\hostmic\hostmic-ctl.exe status
+Receive-Job $c -Wait; $p | Wait-Process; Get-Content C:\Windows\hostmic\h.txt
 ```
 
 Expected: the second `test-host` waits (`waiting for the microphone`: one host at a time) and
@@ -207,8 +209,8 @@ the next `test-host` attaches.
 The host lets the microphone go when Windows asks to remove it. While `test-host` plays:
 
 ```powershell
-C:\hostmic\devcon.exe remove root\hostmic; sc.exe query hostmic
-C:\hostmic\devcon.exe install C:\hostmic\pkg\hostmic_driver.inf root\hostmic
+C:\Windows\hostmic\devcon.exe remove root\hostmic; sc.exe query hostmic
+C:\Windows\hostmic\devcon.exe install C:\Windows\hostmic\pkg\hostmic_driver.inf root\hostmic
 $i = Get-PnpDevice -FriendlyName 'hostmic host interface' -PresentOnly
 Disable-PnpDevice -InstanceId $i.InstanceId -Confirm:$false; Enable-PnpDevice -InstanceId $i.InstanceId -Confirm:$false
 ```
@@ -223,9 +225,9 @@ again (`attachments` and `releases` grow by one each time).
 the crate's reference loop and records in the same process. No other host may be attached.
 
 ```powershell
-C:\hostmic\measure.exe latency --seconds 30
-C:\hostmic\measure.exe load --seconds 30 --threads 16
-C:\hostmic\measure.exe load --seconds 1800 --threads 16
+C:\Windows\hostmic\measure.exe latency --seconds 30
+C:\Windows\hostmic\measure.exe load --seconds 30 --threads 16
+C:\Windows\hostmic\measure.exe load --seconds 1800 --threads 16
 ```
 
 Expected: `latency` reads every click due (a click every half second) with a write → read
@@ -235,27 +237,27 @@ below 2 ms, and end with `PASS`.
 
 The driver's handle rules are checked with `tools/handle-check` (raw requests: the crate's
 `Host` always detaches on drop). Build it (`cargo build -p hostmic-handle-check --release`) and
-copy `target\release\handle-check.exe` to `C:\hostmic\`. Closing the host's handle detaches it;
+copy `target\release\handle-check.exe` to `C:\Windows\hostmic\`. Closing the host's handle detaches it;
 the host's mapping must never outlive it, whoever holds its handle; and it must last while the
 host lives:
 
 ```powershell
 # The host closes its only handle without DETACH: its mapping goes.
-C:\hostmic\handle-check.exe --seconds 3 --close
+C:\Windows\hostmic\handle-check.exe --seconds 3 --close
 # The host dies, a holder (ping) keeps an inherited handle: the host is detached at its exit.
-$p = Start-Process C:\hostmic\handle-check.exe -ArgumentList '--seconds','60','--holder' -RedirectStandardOutput C:\hostmic\a.txt -PassThru -WindowStyle Hidden
+$p = Start-Process C:\Windows\hostmic\handle-check.exe -ArgumentList '--seconds','60','--holder' -RedirectStandardOutput C:\Windows\hostmic\a.txt -PassThru -WindowStyle Hidden
 Start-Sleep 3; Stop-Process $p -Force; Start-Sleep 2
-C:\hostmic\test-host.exe --seconds 1
+C:\Windows\hostmic\test-host.exe --seconds 1
 Get-Process ping | Stop-Process -Force
 # The holder closes the last handle while the host lives: the host's mapping goes.
-$p = Start-Process C:\hostmic\handle-check.exe -ArgumentList '--seconds','8','--holder','--close-own-handle' -RedirectStandardOutput C:\hostmic\b.txt -PassThru -WindowStyle Hidden
-Start-Sleep 3; Get-Process ping | Stop-Process -Force; $p | Wait-Process; Get-Content C:\hostmic\b.txt
+$p = Start-Process C:\Windows\hostmic\handle-check.exe -ArgumentList '--seconds','8','--holder','--close-own-handle' -RedirectStandardOutput C:\Windows\hostmic\b.txt -PassThru -WindowStyle Hidden
+Start-Sleep 3; Get-Process ping | Stop-Process -Force; $p | Wait-Process; Get-Content C:\Windows\hostmic\b.txt
 # A child that inherits the host's handle sends DETACH: refused, the mapping stays.
-C:\hostmic\handle-check.exe --seconds 3 --detach-from-child
+C:\Windows\hostmic\handle-check.exe --seconds 3 --detach-from-child
 # The host exits while its child closes the last handle, 2000 times: no bug check.
-C:\hostmic\handle-check.exe --exit-race 2000
+C:\Windows\hostmic\handle-check.exe --exit-race 2000
 # The host clones its own address space (a VA-clone snapshot, a fork): no clone maps the buffer.
-C:\hostmic\handle-check.exe --clone
+C:\Windows\hostmic\handle-check.exe --clone
 ```
 
 Expected: `--close` shows the mapping `unmapped` right after the close. After the kill, the
@@ -285,11 +287,11 @@ finds no active "hostmic" endpoint.
 
 The host interface is fuzzed from user mode with `tools/ioctl-fuzz` (cargo-fuzz covers the
 driver's pure validation; this covers the kernel code around it, which Microsoft's Device
-Fundamentals fuzzers leave out). Copy `target\release\ioctl-fuzz.exe` to `C:\hostmic\`, with no
+Fundamentals fuzzers leave out). Copy `target\release\ioctl-fuzz.exe` to `C:\Windows\hostmic\`, with no
 other host attached, under Driver Verifier (section 9):
 
 ```powershell
-C:\hostmic\ioctl-fuzz.exe --seconds 60
+C:\Windows\hostmic\ioctl-fuzz.exe --seconds 60
 ```
 
 It prints its seed (`--seed` replays the same choices), then one line per phase: `opens`
@@ -311,7 +313,7 @@ the audio engine. `ioctl-fuzz --suspend` checks that separately; it needs the au
 no other host:
 
 ```powershell
-C:\hostmic\ioctl-fuzz.exe --suspend 120
+C:\Windows\hostmic\ioctl-fuzz.exe --suspend 120
 ```
 
 Each of its two parts lasts up to that many seconds and stops at the first block it finds.
@@ -331,7 +333,7 @@ answers "Removed on reboot" and the driver stays loaded until the VM restarts. C
 ## 7. Remove the driver (VM, elevated)
 
 ```powershell
-C:\hostmic\devcon.exe remove root\hostmic
+C:\Windows\hostmic\devcon.exe remove root\hostmic
 sc.exe query hostmic
 ```
 
@@ -355,6 +357,16 @@ To go back to a clean state (host):
 Restore-VMCheckpoint -VMName hostmic-test -Name clean-testsigning -Confirm:$false
 ```
 
+A VM (or a checkpoint) from before the files moved to `C:\Windows\hostmic` still has a
+`C:\hostmic` folder that every authenticated user can modify. Do not run or copy anything from
+it: delete it (VM, elevated), then stage the package again, with `-DevFund` if section 10 is
+used.
+
+```powershell
+Stop-Service TE.Service -ErrorAction SilentlyContinue   # TAEF's, if section 10 was run
+Remove-Item C:\hostmic -Recurse -Force
+```
+
 ## 8. Run the test campaign
 
 `tools/vm/campaign.ps1` runs sections 3 to 7 in one go (under Driver Verifier: section 9): it installs the package next to it,
@@ -364,7 +376,7 @@ tool's output goes to a numbered file in a `log-<date>` folder next to the scrip
 
 On the host, build the release tools and stage a package with `tools/vm/stage.ps1`, which
 copies the package, the tools, the WDK's `devcon.exe` and the campaign into
-`C:\hostmic\<name>\` in the VM (as a member of Hyper-V Administrators). The package is a
+`C:\Windows\hostmic\<name>\` in the VM (as a member of Hyper-V Administrators). The package is a
 local build or the `driver` CI job's artifact (section 3), debug or release:
 
 ```powershell
@@ -376,7 +388,7 @@ In the VM, elevated (Windows PowerShell; the command has no quotes, so it can be
 *Clipboard → Type clipboard text*):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\hostmic\debug\campaign.ps1
+powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\debug\campaign.ps1
 ```
 
 | Scenario | What passes |
@@ -404,7 +416,7 @@ says under which conditions it passed.
 The endurance run (M6) is the `load` scenario for 4 hours, under Driver Verifier (section 9):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\hostmic\debug\campaign.ps1 -Only install,load,uninstall -Seconds 14400
+powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\debug\campaign.ps1 -Only install,load,uninstall -Seconds 14400
 ```
 
 Its log folder keeps `measure`'s full output (the engine's and the driver's counters, the
@@ -425,7 +437,7 @@ for the next boot only (`verifier /bootmode oneboot`), and a kernel memory dump:
 In the VM, elevated, then restart **from Windows**:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\hostmic\debug\verifier.ps1 standard
+powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\debug\verifier.ps1 standard
 shutdown /r /t 0
 ```
 
@@ -451,10 +463,10 @@ test kit once (host):
 ```
 
 `-DevFund` copies TAEF, the WDTF installers and their cabinets, and the tests into
-`C:\hostmic\devfund`. In the VM, elevated, preferably under Driver Verifier (section 9):
+`C:\Windows\hostmic\devfund`. In the VM, elevated, preferably under Driver Verifier (section 9):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\hostmic\df\devfund.ps1
+powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\df\devfund.ps1
 ```
 
 The first run installs WDTF (the content installers before the product's, whose custom actions
@@ -478,7 +490,7 @@ script installs this package's driver first (removing one left installed), and r
 the end whatever happened, with any test process left and the test filter. The whole run
 takes about an hour (two minutes per PnP test on the adapter). `-Only`
 with several groups needs PowerShell rather than `-File`: `Set-ExecutionPolicy -Scope Process
-Bypass`, then `& C:\hostmic\df\devfund.ps1 -Only fuzz,reinstall`.
+Bypass`, then `& C:\Windows\hostmic\df\devfund.ps1 -Only fuzz,reinstall`.
 
 ## 11. Memory Integrity (HVCI)
 
@@ -487,7 +499,7 @@ integrity" on Microsoft Learn (recommended settings, without UEFI lock) and repo
 In the VM, elevated:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\hostmic\debug\memory-integrity.ps1 on
+powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\debug\memory-integrity.ps1 on
 shutdown /r /t 0
 ```
 

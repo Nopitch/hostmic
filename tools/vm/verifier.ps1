@@ -8,7 +8,7 @@
     rule classes cannot be enabled without one): after this script, restart the VM, then run
     campaign.ps1, whose header shows the rule classes in effect.
 
-        powershell -ExecutionPolicy Bypass -File C:\hostmic\<name>\verifier.ps1 standard
+        powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\<name>\verifier.ps1 standard
 
     Profiles (rule classes from "Driver Verifier Command Syntax" on Microsoft Learn):
       standard       hostmic_driver.sys under the standard rule classes (special pool, IRQL

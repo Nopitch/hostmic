@@ -13,6 +13,10 @@
 
         cargo build --release -p hostmic-test-host -p hostmic-capture-check -p hostmic-measure -p hostmic-handle-check -p hostmic-ioctl-fuzz -p hostmic-ctl
 
+    The files run elevated in the VM, so they go under C:\Windows, where only administrators and
+    the system can write. Copy-VMFile creates folders with the permissions they inherit, and a
+    folder directly under C:\ inherits "Modify" for every authenticated user.
+
 .PARAMETER Package
     The folder holding hostmic_driver.sys, .inf, .cat and WDRLocalTestCert.cer.
 
@@ -20,7 +24,7 @@
     The folder holding the release tools (default: target\release of this repository).
 
 .PARAMETER Name
-    The folder's name under C:\hostmic in the VM (default: the date and time).
+    The folder's name under C:\Windows\hostmic in the VM (default: the date and time).
 
 .PARAMETER VMName
     The test VM (default hostmic-test).
@@ -30,7 +34,7 @@
 
 .PARAMETER DevFund
     Also copies the WDK's Device Fundamentals tests, TAEF and the WDTF installers into
-    C:\hostmic\devfund in the VM (devfund.ps1 uses them): once per VM, after which packages are
+    C:\Windows\hostmic\devfund in the VM (devfund.ps1 uses them): once per VM, after which packages are
     staged without it. Copying them again while TAEF's service runs would meet locked files.
 
 .PARAMETER Kit
@@ -51,6 +55,10 @@ param(
 
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
+
+# In the VM. Not directly under C:\ (see the description), and no space in the path: the commands
+# typed in the VM need no quotes.
+$GuestRoot = 'C:\Windows\hostmic'
 
 # Copies every file under $Source into the VM under $Destination, keeping the subfolders.
 function Copy-Tree([string]$Source, [string]$Destination, [string]$Filter = '*') {
@@ -87,18 +95,18 @@ foreach ($file in $files) {
 if ($DevFund) {
     # After the package check: the kit is long to copy. TAEF runs from its folder; the WDTF
     # installers need the runtime cabinets beside them.
-    $copied = Copy-Tree (Join-Path $Kit 'Runtimes\TAEF\x64') 'C:\hostmic\devfund\taef'
+    $copied = Copy-Tree (Join-Path $Kit 'Runtimes\TAEF\x64') "$GuestRoot\devfund\taef"
     foreach ($item in Get-ChildItem -LiteralPath (Join-Path $Kit 'Runtimes') -File |
         Where-Object { $_.Extension -eq '.cab' -or $_.Name -match 'x64.*\.msi$' }) {
-        Copy-VMFile -Name $VMName -SourcePath $item.FullName -DestinationPath "C:\hostmic\devfund\runtimes\$($item.Name)" `
+        Copy-VMFile -Name $VMName -SourcePath $item.FullName -DestinationPath "$GuestRoot\devfund\runtimes\$($item.Name)" `
             -FileSource Host -CreateFullPath -Force
         $copied++
     }
-    $copied += Copy-Tree (Join-Path $Kit 'Tests\Additional Tests\x64\DevFund') 'C:\hostmic\devfund\tests'
-    "copied     $copied Device Fundamentals files to $VMName`:C:\hostmic\devfund"
+    $copied += Copy-Tree (Join-Path $Kit 'Tests\Additional Tests\x64\DevFund') "$GuestRoot\devfund\tests"
+    "copied     $copied Device Fundamentals files to $VMName`:$GuestRoot\devfund"
 }
 
-$destination = "C:\hostmic\$Name"
+$destination = "$GuestRoot\$Name"
 foreach ($file in $files) {
     $item = Get-Item -LiteralPath $file
     Copy-VMFile -Name $VMName -SourcePath $item.FullName -DestinationPath (Join-Path $destination $item.Name) `
