@@ -14,7 +14,8 @@
 //!
 //! - `opens`: read-only, write-only and read-write opens; the access each allows; opens in the
 //!   device's namespace (a trailing name) and relative to an open handle, refused; a process at
-//!   low integrity may open for reading only.
+//!   low integrity may open for reading only; a read handle cannot be duplicated into one that
+//!   writes, at either integrity level.
 //! - `codes`: every vendor function code (0x800 to 0xFFF) with every method and access, plus
 //!   random codes of other device types, with random buffers: only the six host interface codes
 //!   may succeed.
@@ -83,8 +84,8 @@ use windows::{
         Storage::FileSystem::{
             CreateFileW, FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_NORMAL, FILE_BASIC_INFO,
             FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-            FileBasicInfo, FlushFileBuffers, GetFileInformationByHandleEx, LockFile, OPEN_EXISTING,
-            ReadFile, SetFileInformationByHandle, WriteFile,
+            FILE_WRITE_DATA, FileBasicInfo, FlushFileBuffers, GetFileInformationByHandleEx,
+            LockFile, OPEN_EXISTING, ReadFile, SetFileInformationByHandle, WriteFile,
         },
         System::{
             IO::{CancelIoEx, DeviceIoControl, GetOverlappedResultEx, IO_STATUS_BLOCK, OVERLAPPED},
@@ -302,6 +303,12 @@ fn opens(path: &str, findings: &mut Findings) -> Result<(), String> {
     {
         findings.note("opens: ATTACH not refused as access denied on a read-only handle");
     }
+    if let Err(what) = duplicate_widened(&read) {
+        findings.note(&format!("opens: a read handle: {what}"));
+    }
+    if let Err(what) = duplicate_same(&read) {
+        findings.note(&format!("opens: a read handle: {what}"));
+    }
     // A name after the device's: the driver refuses it (STATUS_OBJECT_PATH_NOT_FOUND).
     let path_not_found = ERROR_PATH_NOT_FOUND.to_hresult().0;
     match open(&format!("{path}\\x"), GENERIC_READ.0, false) {
@@ -327,7 +334,11 @@ fn opens(path: &str, findings: &mut Findings) -> Result<(), String> {
     }
     drop((both, read, write));
     match low_integrity(path) {
-        Ok(0) => println!("opens      low integrity: reading allowed, writing refused"),
+        Ok(0) => {
+            println!(
+                "opens      low integrity: reading allowed, writing refused (open, duplicate)"
+            );
+        }
         Ok(code) => findings.note(&format!(
             "opens: the low-integrity probe reported {code:#x}"
         )),
@@ -337,6 +348,44 @@ fn opens(path: &str, findings: &mut Findings) -> Result<(), String> {
     }
     println!("opens      done");
     Ok(())
+}
+
+/// Checks that `read`, a read-only handle, cannot be duplicated with the right to write.
+///
+/// Duplicating a handle sends the driver no `IRP_MJ_CREATE`, so its integrity check never sees
+/// it: only Windows can refuse. Microsoft's `DuplicateHandle` page gives a file handle opened
+/// with `GENERIC_READ`, duplicated with `GENERIC_WRITE` as well, as a case it refuses.
+fn duplicate_widened(read: &Handle) -> Result<(), String> {
+    for (access, name) in [
+        (FILE_WRITE_DATA.0, "FILE_WRITE_DATA"),
+        (
+            GENERIC_READ.0 | GENERIC_WRITE.0,
+            "GENERIC_READ | GENERIC_WRITE",
+        ),
+    ] {
+        match duplicate(read, access) {
+            Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {}
+            Err(error) => {
+                return Err(format!(
+                    "duplicating it with {name} failed with {:#010x}, not as access denied",
+                    error.code().0
+                ));
+            }
+            Ok(_) => return Err(format!("duplicating it with {name} succeeded")),
+        }
+    }
+    Ok(())
+}
+
+/// The control of [`duplicate_widened`]: a duplicate of `read` for reading works, so its
+/// refusals are about the access asked for.
+fn duplicate_same(read: &Handle) -> Result<(), String> {
+    let copy = duplicate(read, GENERIC_READ.0)
+        .map_err(|e| format!("duplicating it with GENERIC_READ: {e}"))?;
+    let mut info = [0u8; Info::SIZE];
+    control(&copy, IOCTL_GET_INFO, &[], &mut info)
+        .map(|_| ())
+        .map_err(|code| format!("GET_INFO on its duplicate failed with {code:#010x}"))
 }
 
 /// Opens `path` relative to `root`'s file object, with `name`.
@@ -382,7 +431,8 @@ fn relative_open(root: &Handle, name: &str) -> Result<Handle, i32> {
 }
 
 /// Starts this program at low integrity (`--low-probe`) and returns its exit code: 0 when it
-/// could open for reading and read, and could not open for writing.
+/// could open for reading and read, and could not get a handle that writes, by an open or by
+/// duplicating the one that reads.
 fn low_integrity(path: &str) -> Result<u32, String> {
     let mut token = HANDLE::default();
     // SAFETY: the current process's pseudo-handle; a writable handle.
@@ -466,7 +516,9 @@ fn low_integrity(path: &str) -> Result<u32, String> {
 
 /// `--low-probe PATH` (at low integrity): exit code bit 0 if opening for reading failed, bit 1
 /// if `GET_INFO` failed on it, bit 2 if opening for reading and writing succeeded, bit 3 if the
-/// probe does not run at low integrity (its token's integrity level is not 0x1000).
+/// probe does not run at low integrity (its token's integrity level is not 0x1000), bit 4 if
+/// duplicating the read handle with the right to write was not refused as access denied, bit 5
+/// if duplicating it for reading failed.
 fn low_probe() -> ExitCode {
     let Some(path) = env::args().nth(2) else {
         return ExitCode::from(0x80);
@@ -480,6 +532,12 @@ fn low_probe() -> ExitCode {
             let mut info = [0u8; Info::SIZE];
             if control(&read, IOCTL_GET_INFO, &[], &mut info).is_err() {
                 code |= 2;
+            }
+            if duplicate_widened(&read).is_err() {
+                code |= 0x10;
+            }
+            if duplicate_same(&read).is_err() {
+                code |= 0x20;
             }
         }
         Err(_) => code |= 1,
@@ -1213,7 +1271,7 @@ fn new_event() -> Result<Handle, String> {
 }
 
 /// A duplicate of `handle` with only `access`.
-fn duplicate(handle: &Handle, access: u32) -> Result<Handle, String> {
+fn duplicate(handle: &Handle, access: u32) -> windows::core::Result<Handle> {
     // SAFETY: the current process's pseudo-handle.
     let current = unsafe { GetCurrentProcess() };
     let mut copy = HANDLE::default();
@@ -1228,8 +1286,7 @@ fn duplicate(handle: &Handle, access: u32) -> Result<Handle, String> {
             false,
             DUPLICATE_HANDLE_OPTIONS(0),
         )
-    }
-    .map_err(|e| format!("DuplicateHandle: {e}"))?;
+    }?;
     Ok(Handle(copy))
 }
 
@@ -1488,7 +1545,8 @@ fn bad_events(device: &Handle, event: &Handle, findings: &mut Findings) -> Resul
         unsafe { CreateMutexW(None, false, PCWSTR::null()) }
             .map_err(|e| format!("CreateMutexW: {e}"))?,
     );
-    let synchronize_only = duplicate(event, 0x0010_0000)?;
+    let synchronize_only =
+        duplicate(event, 0x0010_0000).map_err(|e| format!("DuplicateHandle: {e}"))?;
     let closed = new_event()?.value();
     // A positive control: a valid ATTACH succeeds here, so the refusals below are the event's.
     let mut reply = [0u8; AttachReply::SIZE];
