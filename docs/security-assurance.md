@@ -158,6 +158,7 @@ of the build.
 | Double fetch, TOCTOU on user memory (CWE-367) | User input copied once, then validated (M4) |
 | Kernel memory disclosure (CWE-200) | Buffers zeroed when allocated; the shared buffer made of whole zeroed pages, zeroed again for each host, and the whole pages of each stream's buffer zeroed when it is allocated; no uninitialized structure returned |
 | Denial of service by a crash (CWE-248, CWE-400) | No panic on any input in the core logic; allocation only when a stream is created, never per period |
+| Denial of service by a suspended thread (CWE-667) | The host interface's control requests, cleanup and close run in a critical region (`KeEnterCriticalRegion`), where the thread cannot be suspended: a host cannot stop while it holds the rundown protection that the audio engine, or a detach holding the host lock, waits for. `ioctl-fuzz --suspend` looks for such a block ([docs/test-vm.md](test-vm.md), section 6); it found both before the critical region was added. The streams' side is an assumption (section 2.6) |
 | Hard-coded or leaked credentials (CWE-798) | No secrets in CI; secret scanning in CI, in pre-commit and with GitHub push protection |
 | Vulnerable or malicious dependencies (CWE-1395) | Pinned dependencies, required dependency review, Dependabot, actions pinned by commit SHA |
 
@@ -235,6 +236,13 @@ the M6 security review (PLAN.md, M6):
   serializing a stream's state changes, and the registrations and unregistrations of the
   event (the event is held under rundown protection, section 2.4, which two overlapping
   releases would misuse).
+- **A stream's calls are not suspended while they signal the host.** A stream's creation, buffer
+  changes, state changes and release signal the host's event under the same rundown protection
+  as `ATTACH`, in the thread PortCls calls them in. The driver enters no critical region there:
+  for shared-mode clients that thread is the audio engine's, but whether PortCls prevents the
+  suspension of a client that opens the Kernel Streaming filter itself is not verified. If it
+  does not, such a client could make a host's detach wait while it is suspended (availability,
+  not memory).
 - **Any interactive session can attach.** First come, one host at a time (section 1). The
   host interface's device class, `{FEFD76E2-6428-43C6-A8E1-776C497C8CB4}`, takes an
   administrator's security descriptor from the class's `Security` registry property, as
