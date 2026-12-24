@@ -22,6 +22,7 @@
 
 use core::{
     cell::UnsafeCell,
+    marker::PhantomData,
     mem::{MaybeUninit, offset_of, size_of},
     ptr::{self, NonNull},
     slice,
@@ -57,9 +58,9 @@ use wdk_sys::{
     ntddk::{
         ExAllocatePool2, ExFreePool, IoDeleteDevice, IoGetCurrentProcess, IoGetRequestorProcess,
         IoIs32bitProcess, IoRegisterDeviceInterface, IoSetDeviceInterfaceState, IofCompleteRequest,
-        KeInitializeGuardedMutex, ObReferenceObjectByHandle, ObfDereferenceObject,
-        ObfReferenceObject, PoRequestPowerIrp, PoSetPowerState, PsGetCurrentProcessId,
-        RtlFreeUnicodeString, SeQueryInformationToken,
+        KeEnterCriticalRegion, KeInitializeGuardedMutex, KeLeaveCriticalRegion,
+        ObReferenceObjectByHandle, ObfDereferenceObject, ObfReferenceObject, PoRequestPowerIrp,
+        PoSetPowerState, PsGetCurrentProcessId, RtlFreeUnicodeString, SeQueryInformationToken,
     },
 };
 
@@ -428,6 +429,43 @@ unsafe fn delete(device: PDEVICE_OBJECT) {
     unsafe { IoDeleteDevice(device) };
 }
 
+/// A critical region of the current thread, left on drop: normal kernel APCs are disabled, and
+/// thread suspension is one of them.
+///
+/// The host's requests run in its own threads, which it (or a debugger) may suspend at any
+/// moment. Some hold rundown protection ([`HostLink`]'s events) that another thread waits for,
+/// the audio engine's among them: suspended there, a host would block that thread for as long
+/// as it likes. In a critical region the suspension waits for the request to be over.
+///
+/// It takes no lock and never waits: the kernel counts regions per thread, and they nest.
+struct CriticalRegion {
+    /// Left by the thread that entered it: neither `Send` nor `Sync`.
+    _thread: PhantomData<*const ()>,
+}
+
+impl CriticalRegion {
+    /// Enters one.
+    ///
+    /// # Safety
+    ///
+    /// IRQL <= `APC_LEVEL`, when dropped too, before the thread returns to the I/O manager.
+    unsafe fn enter() -> Self {
+        // SAFETY: the caller's contract; `drop` leaves the region.
+        unsafe { KeEnterCriticalRegion() };
+        Self {
+            _thread: PhantomData,
+        }
+    }
+}
+
+impl Drop for CriticalRegion {
+    fn drop(&mut self) {
+        // SAFETY: entered by `enter` on this thread (not `Send`), at IRQL <= APC_LEVEL (its
+        // contract).
+        unsafe { KeLeaveCriticalRegion() };
+    }
+}
+
 /// Every request sent to a host interface PDO.
 ///
 /// # Safety
@@ -457,6 +495,8 @@ pub unsafe fn dispatch(device: PDEVICE_OBJECT, irp: *mut IRP) -> NTSTATUS {
             // The attached host's handle going away detaches it: the host exited or crashed.
             // At cleanup (last handle closed) normally; at close too, for an `ATTACH` that
             // was still in flight when the handle was closed.
+            // SAFETY: PASSIVE_LEVEL, as for every cleanup and close; dropped on return.
+            let _region = unsafe { CriticalRegion::enter() };
             // SAFETY: the caller's contract.
             let this = unsafe { this(device) };
             this.shared.get().detach(stack.FileObject, None);
@@ -467,8 +507,12 @@ pub unsafe fn dispatch(device: PDEVICE_OBJECT, irp: *mut IRP) -> NTSTATUS {
             // SAFETY: a request owned by this driver.
             unsafe { complete(irp, STATUS_SUCCESS, 0) }
         }
-        // SAFETY: a device control request owned by this driver.
-        IRP_MJ_DEVICE_CONTROL => unsafe { device_control(device, irp, &stack) },
+        IRP_MJ_DEVICE_CONTROL => {
+            // SAFETY: PASSIVE_LEVEL, in the requesting thread; dropped on return.
+            let _region = unsafe { CriticalRegion::enter() };
+            // SAFETY: a device control request owned by this driver.
+            unsafe { device_control(device, irp, &stack) }
+        }
         // SAFETY: a request owned by this driver.
         _ => unsafe { complete(irp, STATUS_INVALID_DEVICE_REQUEST, 0) },
     }
