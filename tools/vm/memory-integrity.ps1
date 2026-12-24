@@ -8,7 +8,7 @@
     the registry and starts at the next boot: after "on" or "off", restart the VM from Windows
     (shutdown /r /t 0), then run "status", or campaign.ps1, whose header says whether it runs.
 
-        powershell -ExecutionPolicy Bypass -File C:\hostmic\<name>\memory-integrity.ps1 on
+        powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\<name>\memory-integrity.ps1 on
 
     Modes:
       on      the registry keys of "Enable memory integrity" on Microsoft Learn, recommended

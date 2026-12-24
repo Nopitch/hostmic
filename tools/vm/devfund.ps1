@@ -7,16 +7,16 @@
 .DESCRIPTION
     Runs in the test VM only, from an elevated Windows PowerShell, next to a package that
     tools/vm/stage.ps1 copied, after `stage.ps1 -DevFund` copied the tests, TAEF and the WDTF
-    installers into C:\hostmic\devfund ("Run DevFund tests via the command line" on Microsoft
+    installers into C:\Windows\hostmic\devfund ("Run DevFund tests via the command line" on Microsoft
     Learn). The first run installs WDTF. It installs the driver, runs the tests with TAEF
     (TE.exe), each on a device selected by its instance ID (WDTF's "DQ" parameter), removes the
     test filter the PnP tests add (DisableEnhancedDeviceTestingSupport), then removes the driver.
 
-        powershell -ExecutionPolicy Bypass -File C:\hostmic\<name>\devfund.ps1
+        powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\<name>\devfund.ps1
 
     With -Only and several groups, call it from PowerShell rather than with -File, which passes
     "fuzz,reinstall" as one string: Set-ExecutionPolicy -Scope Process Bypass, then
-    & C:\hostmic\<name>\devfund.ps1 -Only fuzz,reinstall
+    & C:\Windows\hostmic\<name>\devfund.ps1 -Only fuzz,reinstall
 
     Groups (-Only runs a subset):
       pnp        PNPDTest on the adapter and on the host interface: disable and enable, remove
@@ -49,7 +49,7 @@ Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
 $Dir = $PSScriptRoot
-$Kit = 'C:\hostmic\devfund'
+$Kit = 'C:\Windows\hostmic\devfund'
 $Te = Join-Path $Kit 'taef\TE.exe'
 $Groups = 'pnp', 'fuzz', 'reinstall'
 if ($Only) { $Groups = $Groups | Where-Object { $Only -contains $_ } }
@@ -97,9 +97,16 @@ if (-not (Test-Path $marker)) {
 # TAEF blocks a test that may restart the machine unless it can resume after the restart: its
 # service does that, with a state file per run (TE.exe /RebootStateFile). Started for the run
 # and stopped after it, so that it does not hold the kit's files (a new stage.ps1 -DevFund).
-if (-not (Get-Service -Name 'TE.Service' -ErrorAction SilentlyContinue)) {
-    $null = & (Join-Path $Kit 'taef\Wex.Services.exe') /install:TE.Service
+# The service runs from the folder it was installed from: one installed from another folder (such
+# as C:\hostmic, which any user of the VM could write to) is installed again from this one.
+$wex = Join-Path $Kit 'taef\Wex.Services.exe'
+$service = Get-CimInstance -ClassName Win32_Service -Filter "Name='TE.Service'"
+if ($service -and $service.PathName -notlike "*$wex*") {
+    Stop-Service -Name 'TE.Service' -Force
+    $null = & $wex /remove:TE.Service
+    $service = $null
 }
+if (-not $service) { $null = & $wex /install:TE.Service }
 Set-Service -Name 'TE.Service' -StartupType Manual
 if ((Get-Service -Name 'TE.Service').Status -ne 'Running') { Start-Service -Name 'TE.Service' }
 
