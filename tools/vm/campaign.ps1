@@ -10,7 +10,7 @@
     .cat, WDRLocalTestCert.cer), devcon.exe and the release tools (test-host, capture-check,
     measure, handle-check, hostmic-ctl).
 
-        powershell -ExecutionPolicy Bypass -File C:\hostmic\<name>\campaign.ps1
+        powershell -ExecutionPolicy Bypass -File C:\Windows\hostmic\<name>\campaign.ps1
 
     Each tool's output goes to a log folder next to the script (one file per run, numbered);
     a FAIL line names the check that failed and the log to read. The exit code is the number
