@@ -6,9 +6,9 @@
 
 .DESCRIPTION
     Runs in the test VM only, from an elevated Windows PowerShell, next to a package that
-    tools/vm/stage.ps1 copied, after `stage.ps1 -DevFund` copied the tests, TAEF and the WDTF
-    installers into C:\Windows\hostmic\devfund ("Run DevFund tests via the command line" on Microsoft
-    Learn). The first run installs WDTF. It installs the driver, runs the tests with TAEF
+    the command printed by tools/vm/stage.ps1 installed, after the one of `stage.ps1 -DevFund`
+    installed the tests, TAEF and the WDTF installers in C:\Windows\hostmic\devfund ("Run
+    DevFund tests via the command line" on Microsoft Learn). The first run installs WDTF. It installs the driver, runs the tests with TAEF
     (TE.exe), each on a device selected by its instance ID (WDTF's "DQ" parameter), removes the
     test filter the PnP tests add (DisableEnhancedDeviceTestingSupport), then removes the driver.
 
