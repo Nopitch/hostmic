@@ -6,6 +6,9 @@
 # below; anything else is `code=true`: another event, another file, an empty diff, or any error
 # (fail-closed). File names are data: they are matched, never executed or interpolated.
 #
+# Renames are listed as a deletion and an addition (`--no-renames`): with rename detection, git
+# prints only the new name, and a code file moved to docs/ would count as documentation.
+#
 # Expects $EVENT (the event name) and a checkout of the pull request's merge commit with its
 # first parent (`fetch-depth: 2`).
 
@@ -13,7 +16,7 @@ set -uo pipefail
 
 code=true
 if [ "${EVENT:-}" = "pull_request" ]; then
-  if files=$(git diff --name-only HEAD^1 HEAD) && [ -n "$files" ]; then
+  if files=$(git diff --no-renames --name-only HEAD^1 HEAD) && [ -n "$files" ]; then
     echo "changed files:"
     sed 's/^/  /' <<<"$files"
     # Documentation only: Markdown anywhere (no build reads it), docs/, the license texts and
