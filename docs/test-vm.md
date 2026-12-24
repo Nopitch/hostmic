@@ -306,6 +306,24 @@ itself is the `tone`, `load` and `kills` scenarios',
 and `end`: the interface is free. Expected: `PASS`; each `UNEXPECTED` line names what happened.
 A bug check or a Driver Verifier stop is the other way it fails.
 
+A host thread suspended inside a request (by a debugger, or by the host itself) must not block
+the audio engine. `ioctl-fuzz --suspend` checks that separately; it needs the audio service, and
+no other host:
+
+```powershell
+C:\hostmic\ioctl-fuzz.exe --suspend 120
+```
+
+Each of its two parts lasts up to that many seconds and stops at the first block it finds.
+`attach` suspends a thread that attaches in a loop (another detaches) and expects an `ATTACH`
+from elsewhere to be answered; `advance` suspends a host that completes packets as fast as it
+can, stops a recording, and expects the audio engine to close the driver's stream. An
+`UNEXPECTED` line says how long the block had lasted, and whether resuming the thread ended it,
+which ties the block to the suspension. For `advance` it also says how the suspensions before it
+went: a block on the first one proves little, since a host that stops advancing might slow the
+engine down by itself. The windows are a few instructions long: a `PASS` only
+says that none was hit in that many suspensions.
+
 A host that keeps its handle open (`handle-check`, an old test host, a `Device` kept open by a
 tool) still makes a removal wait: the host interface vetoes it while a handle is open, `devcon`
 answers "Removed on reboot" and the driver stays loaded until the VM restarts. Close it first.

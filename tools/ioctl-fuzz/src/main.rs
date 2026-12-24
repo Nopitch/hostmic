@@ -5,9 +5,12 @@
 //!
 //! ```text
 //! ioctl-fuzz [--seconds N] [--seed S] [--threads T] [--processes P]
+//! ioctl-fuzz --suspend N [--seed S]
 //! ```
 //!
-//! Phases, in order:
+//! `--suspend N` runs only the suspension checks ([`suspend`]), each for up to `N` seconds: a host
+//! thread suspended inside a request must not block the audio engine. They need the audio
+//! service, and no other host. Without it, these phases, in order:
 //!
 //! - `opens`: read-only, write-only and read-write opens; the access each allows; opens in the
 //!   device's namespace (a trailing name) and relative to an open handle, refused; a process at
@@ -32,6 +35,8 @@
 //! choices (the timing differs). Run it with no other host attached.
 //!
 //! Exit status: 0 when nothing unexpected happened, 1 otherwise, 2 on a usage error.
+
+mod suspend;
 
 use std::{
     env,
@@ -112,7 +117,7 @@ fn hresult_from_win32(error: u32) -> windows::core::HRESULT {
     })
 }
 
-const USAGE: &str = "usage: ioctl-fuzz [--seconds N] [--seed S] [--threads T] [--processes P]";
+const USAGE: &str = "usage: ioctl-fuzz [--seconds N] [--seed S] [--threads T] [--processes P]\n       ioctl-fuzz --suspend N [--seed S]";
 
 /// The six host interface codes, with their input and output sizes.
 const CODES: [(u32, &str, usize, usize); 6] = [
@@ -147,6 +152,7 @@ fn main() -> ExitCode {
         seed: None,
         threads: 4,
         processes: 3,
+        suspend: None,
     };
     while let Some(arg) = args.next() {
         let parsed = match arg.as_str() {
@@ -154,6 +160,10 @@ fn main() -> ExitCode {
             "--seed" => number(&mut args, &arg).map(|v| options.seed = Some(v)),
             "--threads" => number(&mut args, &arg).map(|v| options.threads = v),
             "--processes" => number(&mut args, &arg).map(|v| options.processes = v),
+            "--suspend" => number(&mut args, &arg).map(|v| options.suspend = Some(v)),
+            // Internal: the processes whose main thread `--suspend` suspends.
+            "--suspend-advancer" => return suspend::advancer(),
+            "--suspend-attacher" => return suspend::attacher(),
             // Internal: a stress process, and the low-integrity probe.
             "--worker" => {
                 return match (number(&mut args, &arg), number(&mut args, &arg)) {
@@ -197,6 +207,8 @@ struct Options {
     seed: Option<u64>,
     threads: u32,
     processes: u32,
+    /// Run the suspension checks instead of the phases, each for this many seconds.
+    suspend: Option<u64>,
 }
 
 /// The next argument, as a number, for `option`.
@@ -219,6 +231,11 @@ fn run(options: &Options) -> Result<u32, String> {
         now.as_secs() ^ (u64::from(now.subsec_nanos()) << 20)
     });
     println!("seed       {seed}");
+    if let Some(seconds) = options.suspend {
+        let mut findings = Findings::default();
+        suspend::run(seconds, &mut Rng::new(seed), &mut findings)?;
+        return Ok(findings.count);
+    }
     let path = interface_path()?;
     println!("interface  {path}");
     let mut rng = Rng::new(seed);
@@ -1234,6 +1251,11 @@ static JOB: OnceLock<usize> = OnceLock::new();
 /// process has [`JOB`]: a worker's children join its job by inheritance, and must not start
 /// suspended, since the worker may be killed before it resumes them.
 fn start(command: &str, inherit: bool) -> Result<Handle, String> {
+    start_process(command, inherit).map(|(process, _)| process)
+}
+
+/// [`start`], returning the process and its main thread.
+fn start_process(command: &str, inherit: bool) -> Result<(Handle, Handle), String> {
     let job = JOB
         .get()
         .map(|&job| HANDLE(core::ptr::without_provenance_mut(job)));
@@ -1276,7 +1298,13 @@ fn start(command: &str, inherit: bool) -> Result<Handle, String> {
         // SAFETY: the main thread of the process just started, suspended.
         unsafe { ResumeThread(thread.0) };
     }
-    Ok(process)
+    Ok((process, thread))
+}
+
+/// Kills `process`; nothing if it already ended.
+fn kill(process: &Handle) {
+    // SAFETY: a process handle this program owns.
+    let _ = unsafe { TerminateProcess(process.0, KILLED) };
 }
 
 /// Processes still running in [`JOB`].
@@ -1386,6 +1414,11 @@ fn interface_path() -> Result<String, String> {
 
 /// A handle this process owns, closed on drop.
 struct Handle(HANDLE);
+
+// SAFETY: a kernel handle's value, valid in the whole process, not tied to a thread.
+unsafe impl Send for Handle {}
+// SAFETY: as above; the kernel synchronizes its uses.
+unsafe impl Sync for Handle {}
 
 impl Handle {
     /// The handle's value, as the ABI carries it.
