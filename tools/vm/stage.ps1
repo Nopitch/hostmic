@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     Copies a driver package, the release tools, devcon, campaign.ps1, verifier.ps1,
-    memory-integrity.ps1 and devfund.ps1 into the test VM, in a folder of their own, and prints
-    the command that runs the campaign there.
+    memory-integrity.ps1 and devfund.ps1 to the test VM, and prints the two commands to run
+    there: one that installs them in a folder of their own, one that runs the campaign.
 
 .DESCRIPTION
     Runs on the host, as a member of Hyper-V Administrators (Copy-VMFile needs the VM's Guest
@@ -13,9 +13,14 @@
 
         cargo build --release -p hostmic-test-host -p hostmic-capture-check -p hostmic-measure -p hostmic-handle-check -p hostmic-ioctl-fuzz -p hostmic-ctl
 
-    The files run elevated in the VM, so they go under C:\Windows, where only administrators and
-    the system can write. Copy-VMFile creates folders with the permissions they inherit, and a
-    folder directly under C:\ inherits "Modify" for every authenticated user.
+    The files run elevated in the VM, so they must be where only administrators and the system
+    can write: C:\Windows\hostmic. Copy-VMFile cannot write there ("Access is denied", seen in
+    the test VM, cause unknown), only to folders such as C:\hostmic-transfer, whose files every
+    authenticated user of the VM can modify. Nothing may run from that one. The first command
+    printed, run elevated in the VM, copies the files to C:\Windows\hostmic, then checks there
+    the SHA-256 of each one against manifest.csv, and that of manifest.csv against the value the
+    command holds: neither the check nor what it expects comes from C:\hostmic-transfer. A file
+    that differs is deleted and stops the command: then do not run the campaign.
 
 .PARAMETER Package
     The folder holding hostmic_driver.sys, .inf, .cat and WDRLocalTestCert.cer.
@@ -45,7 +50,7 @@ param(
     [Parameter(Mandatory)]
     [string]$Package,
     [string]$Tools = (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'target\release'),
-    [ValidatePattern('^[A-Za-z0-9._-]+$')]
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')]
     [string]$Name = (Get-Date -Format 'yyyyMMdd-HHmmss'),
     [string]$VMName = 'hostmic-test',
     [string]$Devcon,
@@ -56,21 +61,26 @@ param(
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
-# In the VM. Not directly under C:\ (see the description), and no space in the path: the commands
-# typed in the VM need no quotes.
+# In the VM: where the files run, and where Copy-VMFile leaves them (see the description).
 $GuestRoot = 'C:\Windows\hostmic'
+$Transfer = 'C:\hostmic-transfer'
 
-# Copies every file under $Source into the VM under $Destination, keeping the subfolders.
-function Copy-Tree([string]$Source, [string]$Destination, [string]$Filter = '*') {
+# The files to copy: Source on the host, Path under $GuestRoot (and under $Transfer).
+function New-Entry([string]$Source, [string]$Path) {
+    [pscustomobject]@{ Source = (Get-Item -LiteralPath $Source).FullName; Path = $Path }
+}
+
+# Every file under $Source, for the folder $Path, keeping the subfolders.
+function Get-Tree([string]$Source, [string]$Path) {
     $root = (Get-Item -LiteralPath $Source).FullName.TrimEnd('\')
-    $count = 0
-    foreach ($item in Get-ChildItem -LiteralPath $root -Recurse -File -Filter $Filter) {
-        $relative = $item.FullName.Substring($root.Length + 1)
-        Copy-VMFile -Name $VMName -SourcePath $item.FullName -DestinationPath (Join-Path $Destination $relative) `
-            -FileSource Host -CreateFullPath -Force
-        $count++
+    foreach ($item in Get-ChildItem -LiteralPath $root -Recurse -File) {
+        New-Entry $item.FullName "$Path\$($item.FullName.Substring($root.Length + 1))"
     }
-    $count
+}
+
+function Copy-ToTransfer([string]$Source, [string]$Path) {
+    Copy-VMFile -Name $VMName -SourcePath $Source -DestinationPath "$Transfer\$Path" `
+        -FileSource Host -CreateFullPath -Force
 }
 
 if (-not $Devcon) {
@@ -92,28 +102,57 @@ foreach ($file in $files) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing $file" }
 }
 
+$entries = @()
 if ($DevFund) {
-    # After the package check: the kit is long to copy. TAEF runs from its folder; the WDTF
-    # installers need the runtime cabinets beside them.
-    $copied = Copy-Tree (Join-Path $Kit 'Runtimes\TAEF\x64') "$GuestRoot\devfund\taef"
+    # TAEF runs from its folder; the WDTF installers need the runtime cabinets beside them.
+    $entries += Get-Tree (Join-Path $Kit 'Runtimes\TAEF\x64') 'devfund\taef'
     foreach ($item in Get-ChildItem -LiteralPath (Join-Path $Kit 'Runtimes') -File |
         Where-Object { $_.Extension -eq '.cab' -or $_.Name -match 'x64.*\.msi$' }) {
-        Copy-VMFile -Name $VMName -SourcePath $item.FullName -DestinationPath "$GuestRoot\devfund\runtimes\$($item.Name)" `
-            -FileSource Host -CreateFullPath -Force
-        $copied++
+        $entries += New-Entry $item.FullName "devfund\runtimes\$($item.Name)"
     }
-    $copied += Copy-Tree (Join-Path $Kit 'Tests\Additional Tests\x64\DevFund') "$GuestRoot\devfund\tests"
-    "copied     $copied Device Fundamentals files to $VMName`:$GuestRoot\devfund"
+    $entries += Get-Tree (Join-Path $Kit 'Tests\Additional Tests\x64\DevFund') 'devfund\tests'
+}
+$kitCount = $entries.Count
+foreach ($file in $files) {
+    $entries += New-Entry $file "$Name\$(Split-Path $file -Leaf)"
 }
 
-$destination = "$GuestRoot\$Name"
+# Hashed before the copy: a file rebuilt meanwhile fails the check in the VM.
+$manifest = New-TemporaryFile
+try {
+    $entries | Select-Object Path, @{ Name = 'Hash'; Expression = { (Get-FileHash -LiteralPath $_.Source -Algorithm SHA256).Hash } } |
+        Export-Csv -LiteralPath $manifest.FullName -NoTypeInformation -Encoding UTF8
+    $manifestHash = (Get-FileHash -LiteralPath $manifest.FullName -Algorithm SHA256).Hash
+    foreach ($entry in $entries) { Copy-ToTransfer $entry.Source $entry.Path }
+    Copy-ToTransfer $manifest.FullName "$Name\manifest.csv"
+} finally {
+    Remove-Item -LiteralPath $manifest.FullName
+}
+
+# Runs in the VM's Windows PowerShell 5.1. On one line and without quotes, backticks, tildes or
+# carets: these are dead keys when the command is typed into the VM (docs/test-vm.md). Each file
+# is checked after its copy, where no user can change it any more.
+$install = '& { param([string]$manifest, [string]$expected) $ErrorActionPreference = [string](echo Stop); ' +
+'function Install-File([string]$path, [string]$hash) { ' +
+"`$to = Join-Path $GuestRoot `$path; " +
+'$null = New-Item -ItemType Directory -Force -Path (Split-Path $to); ' +
+"Copy-Item -LiteralPath (Join-Path $Transfer `$path) -Destination `$to -Force; " +
+'if ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -ne $hash) { ' +
+'Remove-Item -LiteralPath $to -Force; throw [string](echo SHA-256 differs so file deleted: $path) } }; ' +
+'Install-File $manifest $expected; ' +
+"`$files = @(Import-Csv -LiteralPath (Join-Path $GuestRoot `$manifest)); " +
+'foreach ($file in $files) { Install-File $file.Path $file.Hash }; ' +
+"[string](echo OK: `$files.Count files checked) } $Name\manifest.csv $manifestHash"
+
+# When each file was built: a stale tool or package shows here.
 foreach ($file in $files) {
     $item = Get-Item -LiteralPath $file
-    Copy-VMFile -Name $VMName -SourcePath $item.FullName -DestinationPath (Join-Path $destination $item.Name) `
-        -FileSource Host -CreateFullPath -Force
-    # When each file was built: a stale tool or package shows here.
     '{0,-22} {1:yyyy-MM-dd HH:mm}' -f $item.Name, $item.LastWriteTime
 }
-"copied     $($files.Count) files to $VMName`:$destination"
-"run, in the VM's elevated PowerShell:"
-"powershell -ExecutionPolicy Bypass -File $destination\campaign.ps1"
+"copied     $($files.Count) files and $kitCount Device Fundamentals files to $VMName`:$Transfer"
+''
+"1. install them in $GuestRoot, in the VM's elevated PowerShell (it must end with OK):"
+$install
+''
+'2. only then, run the campaign:'
+"powershell -ExecutionPolicy Bypass -File $GuestRoot\$Name\campaign.ps1"

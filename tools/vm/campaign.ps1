@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     Runs in the test VM only, from an elevated Windows PowerShell, in a folder that
-    tools/vm/stage.ps1 filled from the host: the driver package (hostmic_driver.sys, .inf,
+    the command printed by tools/vm/stage.ps1 filled: the driver package (hostmic_driver.sys, .inf,
     .cat, WDRLocalTestCert.cer), devcon.exe and the release tools (test-host, capture-check,
     measure, handle-check, hostmic-ctl).
 
