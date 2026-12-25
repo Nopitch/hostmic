@@ -491,6 +491,12 @@ const LAYOUTS: &[(&str, &[&str])] = &[
             "QueryDeviceCapabilities",
         ],
     ),
+    // `IPort` and `IPortEvents`: the driver calls these, rather than implementing them.
+    ("IPortVtbl", &["Init"]),
+    (
+        "IPortEventsVtbl",
+        &["AddEventToEventList", "GenerateEventList"],
+    ),
     ("IPortWaveRTVtbl", &["Init"]),
     ("IPortTopologyVtbl", &["Init"]),
     (
@@ -563,11 +569,14 @@ fn msvc_build(config: &Config) -> Result<cc::Build, Box<dyn Error>> {
 
 /// Compiles the driver's C code for kernel mode: `/kernel` (kernel code generation, no C++
 /// exceptions or RTTI), `/GS-` (no security cookie, which would need the kernel's own cookie
-/// library) and `/Zl` (no C runtime library named in the object).
+/// library) and `/Zl` (no C runtime library named in the object). Its warnings (`/W4`) are
+/// errors (`/WX`), unlike those of the generated C files, which are mostly the WDK's headers.
 fn compile_c(config: &Config, out_dir: &Path) -> Result<(), Box<dyn Error>> {
     let source = Path::new("c").join("map_user.c");
     println!("cargo:rerun-if-changed={}", source.display());
     msvc_build(config)?
+        .warnings(true)
+        .warnings_into_errors(true)
         .flag("/kernel")
         .flag("/GS-")
         .flag("/Zl")

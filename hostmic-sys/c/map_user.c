@@ -6,7 +6,10 @@
  * and Rust cannot catch structured exceptions. This wrapper turns the exception into a status.
  */
 
+/* This file's warnings are errors (build.rs); the WDK's headers are not ours to fix. */
+#pragma warning(push, 0)
 #include <ntddk.h>
+#pragma warning(pop)
 
 /*
  * Which exceptions the wrapper handles: all but a breakpoint or an assertion failure. Driver
