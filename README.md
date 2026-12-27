@@ -140,8 +140,8 @@ How the project is run is in [GOVERNANCE.md](GOVERNANCE.md).
   like `wdk-sys` and shares its license: MIT or Apache-2.0, at your option.
 
 Each crate states its license in its `Cargo.toml` (SPDX expression); the license texts are in
-[`LICENSES/`](LICENSES), named by their SPDX identifiers, as in the
-[REUSE](https://reuse.software/) layout.
+[`LICENSES/`](LICENSES), named by their SPDX identifiers, and [`REUSE.toml`](REUSE.toml) gives
+the license of every file, in the [REUSE](https://reuse.software/) format.
 
 ## Prior art
 

@@ -160,7 +160,8 @@ for the old values. Then test your driver in a virtual machine
 
 By contributing, you agree that your contribution is licensed under the license of the crate it
 belongs to: the Microsoft Public License (MS-PL) for the driver, MIT OR Apache-2.0 for the host
-library (see [README.md](README.md#licensing)).
+library and for everything else, but for the code of conduct (see [LICENSE.md](LICENSE.md)). A new
+crate under another license needs an entry in [`REUSE.toml`](REUSE.toml).
 
 **Every commit is signed off** under the [Developer Certificate of Origin 1.1](https://developercertificate.org/):
 the `Signed-off-by: Your Name <your@email>` line certifies that you wrote the change or have

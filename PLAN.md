@@ -272,7 +272,8 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
      (#132, done);
    - the identifiers a fork must rename, in `CONTRIBUTING.md`, with tests that compare them
      between Cargo, the INF and the scripts (a text search misses some) (#134, done);
-   - the license of every file in machine-readable form, in `REUSE.toml`.
+   - the license of every file in machine-readable form, in `REUSE.toml`
+     (#137, done).
 2. **M8, the first real host** (GitHub milestone "M8: first real host"):
    - a clock driven by the caller in the host crate, with a correction ratio, for a host clocked
      by a physical microphone (#69, carried over from M5; design in PLAN.md, M8);
