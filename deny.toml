@@ -1,0 +1,15 @@
+# cargo-deny: the weekly check of both lock files against the RustSec advisory database
+# (`advisories` job, .github/workflows/security.yml). Licenses are checked on pull requests by
+# the `dependencies` job, not here.
+
+[advisories]
+# Every crate of the lock file, not only the direct dependencies.
+unmaintained = "all"
+unsound = "all"
+# Reported, not failed: a withdrawn version is not a known flaw, and Dependabot proposes the next.
+yanked = "warn"
+# An exception names the advisory and says why it does not affect hostmic, and what ends it. One
+# that matches nothing any more is reported as a warning: remove it.
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained, with no known flaw; a procedural macro used only while building, by Microsoft's wdk-build. Remove when wdk-build drops it" },
+]
