@@ -31,6 +31,8 @@ Lints: `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`
   Never stack pull requests.
 - Every commit is signed off (`git commit -s`, Developer Certificate of Origin): the `dco` check
   rejects unsigned commits.
+- No claude.ai session link in commits, pull requests or issues: the repository is public.
+  `.claude/settings.json` turns off the one Claude Code adds by default.
 - A pull request that touches the checks (`.github/`, the scanners' settings) can make them green
   without testing anything (SECURITY.md, "What a green check proves"): say so to the maintainer
   when it is ready to merge, and name the files to review.
