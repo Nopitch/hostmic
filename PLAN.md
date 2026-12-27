@@ -268,7 +268,8 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
      `README.md` (#128, done);
    - an index of the lasting decisions, each with its reason, in `docs/decisions.md`
      (#130, done);
-   - a map of the crates and of what to open to change what, in `docs/architecture.md`;
+   - a map of the crates and of what to open to change what, in `docs/architecture.md`
+     (#132, done);
    - the identifiers a fork must rename, in `CONTRIBUTING.md`, once a check compares them
      between Cargo, the INF and the scripts (a text search misses some);
    - the license of every file in machine-readable form, in `REUSE.toml`.

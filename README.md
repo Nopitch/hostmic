@@ -56,7 +56,8 @@ commit says so (`Co-Authored-By`). Nothing reaches `main` without:
   ([docs/test-vm.md](docs/test-vm.md));
 - the maintainer's decision to merge it.
 
-Why the design can be trusted, and where it cannot yet, is argued in
+Where things are in the code is mapped in [docs/architecture.md](docs/architecture.md). Why the
+design can be trusted, and where it cannot yet, is argued in
 [docs/security-assurance.md](docs/security-assurance.md).
 
 ## Why Rust
