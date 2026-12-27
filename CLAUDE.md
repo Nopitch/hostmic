@@ -31,8 +31,12 @@ Lints: `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`
   Never stack pull requests.
 - Every commit is signed off (`git commit -s`, Developer Certificate of Origin): the `dco` check
   rejects unsigned commits.
-- Merge command for the maintainer (PowerShell), waiting for the head and the 6 required checks:
-  `$h = gh pr view <n> --repo Nopitch/hostmic --json headRefOid -q .headRefOid; while ([int](gh pr checks <n> --repo Nopitch/hostmic --required --json name --jq length 2>$null) -lt 6) { Start-Sleep 10 }; gh pr checks <n> --repo Nopitch/hostmic --required --watch --fail-fast; if ($LASTEXITCODE -eq 0) { gh pr merge <n> --repo Nopitch/hostmic --squash --delete-branch --admin --match-head-commit $h }`
+- A pull request that touches the checks (`.github/`, the scanners' settings) can make them green
+  without testing anything (SECURITY.md, "What a green check proves"): say so to the maintainer
+  when it is ready to merge, and name the files to review.
+- Merge command for the maintainer (PowerShell), waiting for the head and the 6 required checks,
+  and asking for a confirmation when the pull request touches those files:
+  `$h = gh pr view <n> --repo Nopitch/hostmic --json headRefOid -q .headRefOid; while ([int](gh pr checks <n> --repo Nopitch/hostmic --required --json name --jq length 2>$null) -lt 6) { Start-Sleep 10 }; gh pr checks <n> --repo Nopitch/hostmic --required --watch --fail-fast; if ($LASTEXITCODE -eq 0) { $f = gh api --paginate "repos/Nopitch/hostmic/pulls/<n>/files?per_page=100" --jq '.[] | .filename, .previous_filename // empty'; if ($LASTEXITCODE -eq 0) { $c = @(@($f) -match '^(\.github/|[^/]*(leaks|zizmor))'); if ($c) { Write-Host "Touches the checks, green proves nothing here: $c" }; if (-not $c -or (Read-Host 'Diff of these files reviewed? (yes)') -eq 'yes') { gh pr merge <n> --repo Nopitch/hostmic --squash --delete-branch --admin --match-head-commit $h } } }`
 - Public repository: GitHub-hosted runners only, never self-hosted. Actions pinned by full
   commit SHA (enforced by the repository settings).
 - `Protect tags`: `v*` tags can be neither moved nor deleted.
