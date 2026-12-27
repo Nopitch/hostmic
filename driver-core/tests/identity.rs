@@ -10,7 +10,7 @@
 //! into a test. They leave the Markdown files out: CI does not run them for a pull request that
 //! changes only documentation (`.github/scripts/needs-build.sh`).
 
-use std::{fs, path::PathBuf};
+use std::{env, fs, path::PathBuf};
 
 /// The files, besides the INF, that name the driver's binary, service or devices.
 const SCRIPTS: [&str; 6] = [
@@ -26,7 +26,10 @@ const SCRIPTS: [&str; 6] = [
 const MICROSOFT_DRIVERS: [&str; 3] = ["portcls", "ks", "msdmfilt"];
 
 fn path(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    // Read when the test runs, not when it is built: two checkouts that share a target folder
+    // would otherwise check each other's files.
+    let manifest = env::var_os("CARGO_MANIFEST_DIR").expect("run by cargo test");
+    PathBuf::from(manifest)
         .join("..")
         .join(name)
 }
