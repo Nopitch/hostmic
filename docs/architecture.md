@@ -69,7 +69,7 @@ system, while `hostmic-driver` is only tested in the VM.
 | The capture stream that the audio engine drives | `driver/src/stream.rs`, with `driver-core/src/packet.rs`, `clock.rs` and `buffer.rs` |
 | The jack, plugged or unplugged | `driver/src/topology.rs` |
 | Loading, starting and removing the driver | `driver/src/lib.rs`, `driver/src/adapter.rs` |
-| The device's names, or its installation | `driver/hostmic_driver.inx` |
+| The device's names, or its installation | `driver/hostmic_driver.inx`; the tests in `driver-core/tests/identity.rs` name the files that must follow |
 | Which WDK functions and types are bound | `hostmic-sys/build.rs` |
 | The loop that calls the host's callback | `host/src/player.rs`, with the arithmetic in `host/src/clock.rs` |
 | How a host attaches and writes without `Player` | `host/src/device.rs`, `host/src/ring.rs` |
