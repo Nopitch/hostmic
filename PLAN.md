@@ -294,6 +294,9 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
    - ETW (TraceLogging) instead of `DbgPrint` in the release driver (#77);
    - more formats: 44.1 and 96 kHz, 24-bit, 32-bit float, mono (#78);
    - a C header and a C++ host example, once a real host has settled the API (#79);
+   - a VST3 plugin that sends a digital audio workstation's output bus to the microphone, for
+     people who do not write code; it needs the clock driven by the caller (#69) and a choice
+     on formats (#78) (#141);
    - a script that creates the test VM, once there are outside testers (issue to open).
 5. **M7, signing** (above), once those are done.
 
