@@ -95,3 +95,36 @@ jobs:
           # Writing a summary comment would need `pull-requests: write`; the job summary is
           # enough.
           comment-summary-in-pr: never
+
+  # SECURITY.md, "Dependencies": the job above sees only what a pull request changes. This one
+  # looks for advisories published since, in everything both lock files hold. Not on pull
+  # requests: a new advisory would fail changes that have nothing to do with it.
+  advisories:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check both lock files against the RustSec advisory database with cargo-deny
+        run: |
+          set -euo pipefail
+          VERSION="0.22.3"
+          # From the release's .sha256 file.
+          SHA="f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+          NAME="cargo-deny-${VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL -o cargo-deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${VERSION}/${NAME}.tar.gz"
+          echo "${SHA}  cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf cargo-deny.tar.gz --strip-components=1 "${NAME}/cargo-deny"
+          # Exceptions and their reasons are in deny.toml. Check both even if the first fails.
+          status=0
+          for manifest in Cargo.toml fuzz/Cargo.toml; do
+            echo "::group::${manifest}"
+            ./cargo-deny --locked --all-features --manifest-path "${manifest}" --config deny.toml \
+              check advisories || status=1
+            echo "::endgroup::"
+          done
+          exit "${status}"

@@ -160,7 +160,7 @@ of the build.
 | Denial of service by a crash (CWE-248, CWE-400) | No panic on any input in the core logic; allocation only when a stream is created, never per period |
 | Denial of service by a suspended thread (CWE-667) | The host interface's control requests, cleanup and close run in a critical region (`KeEnterCriticalRegion`), where the thread cannot be suspended: a host cannot stop while it holds the rundown protection that the audio engine, or a detach holding the host lock, waits for. `ioctl-fuzz --suspend` looks for such a block ([docs/test-vm.md](test-vm.md), section 6); it found both before the critical region was added. The streams' side is an assumption (section 2.6) |
 | Hard-coded or leaked credentials (CWE-798) | No secrets in CI; secret scanning in CI, in pre-commit and with GitHub push protection |
-| Vulnerable or malicious dependencies (CWE-1395) | Pinned dependencies, required dependency review, Dependabot, actions pinned by commit SHA |
+| Vulnerable or malicious dependencies (CWE-1395) | Pinned dependencies, required dependency review, weekly check against the RustSec advisories, Dependabot, actions pinned by commit SHA |
 
 ### 2.5 Evidence
 

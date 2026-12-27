@@ -73,6 +73,11 @@ pinned by version. Dependabot raises alerts and update pull requests; version up
   severity, or with a malware advisory, is blocked. An exception needs a written statement in
   the pull request that the vulnerability does not affect hostmic (recorded as a VEX statement,
   see above).
+- **Every week**, the `advisories` job of `.github/workflows/security.yml` checks everything both
+  lock files hold against the [RustSec](https://rustsec.org/) advisory database, for advisories
+  published after a dependency was added. Dependabot alone is not enough: it does not report
+  every RustSec advisory. An exception is written in `deny.toml`, with its reason and what ends
+  it.
 - **Remediation thresholds** for findings on existing dependencies: critical and high within
   14 days, medium within 30 days, low at the next release.
 - **License findings**: dependencies must be under licenses compatible with the project's
