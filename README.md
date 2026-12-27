@@ -93,6 +93,25 @@ hostmic is experimental: try it in a virtual machine only. In about an hour, fro
    stream and the driver's counters ([docs/test-vm.md](docs/test-vm.md), sections 4 and 6).
 5. **Remove it**: `devcon remove root\hostmic`.
 
+## Writing a host
+
+The `hostmic` crate (in `host/`) feeds the microphone from your own Rust application. It is not
+on crates.io yet; depend on this repository, pinned to the commit your installed driver was
+built from:
+
+```toml
+[dependencies]
+hostmic = { git = "https://github.com/Nopitch/hostmic", rev = "<commit>" }
+```
+
+Start from [`host/examples/tone.rs`](host/examples/tone.rs), which works as the `main.rs` of a
+new project: it gives `Player` a callback that fills blocks of `f32` samples, and `Player` runs
+the real-time loop. A host with a loop of its own uses the layer below, described in
+[`host/src/lib.rs`](host/src/lib.rs).
+
+**Keep the driver and the crate on the same commit.** Until the first release, the interface
+between them may change without a new version number, so a mismatch is not always refused.
+
 ## Contributing and support
 
 - **Questions**: [Discussions](https://github.com/Nopitch/hostmic/discussions).
