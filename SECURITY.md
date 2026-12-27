@@ -98,3 +98,20 @@ CodeQL (Rust and GitHub Actions), clippy and zizmor analyse every pull request.
   **low** findings before the next release.
 - A finding dismissed as a false positive or as not exploitable keeps its justification in
   GitHub code scanning.
+
+## What a green check proves
+
+GitHub runs a pull request's checks from the workflow files **of that pull request**. One that
+edits a workflow, or a script or setting it uses, can empty a required check and still show it
+green. So:
+
+- a green check counts only for a pull request that leaves alone `.github/` and the scanners'
+  settings at the root (`.gitleaks.toml`, any zizmor configuration);
+- for any other, the review of those files is what protects `main`, whoever wrote it. The
+  maintainer's merge command (`CLAUDE.md`) lists them and asks for a confirmation; merging from
+  GitHub's page does not.
+
+This rests on a single maintainer who reviews every merge. It is to be revisited before a second
+person can merge, or before any automatic merge. GitHub's own protections do not apply here:
+workflows imposed from outside the pull request need an organization, and blocked paths need a
+private repository.
