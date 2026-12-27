@@ -1,0 +1,36 @@
+# The license and copyright of every file, in the REUSE format (https://reuse.software/), so that
+# tools can read them. LICENSE.md is the same for people. When several entries match a file, the
+# last one applies.
+#
+# Check with `reuse lint`; `reuse spdx` prints the result file by file.
+
+version = 1
+
+# The host library, the contract, the bindings, the tools, the fuzz targets, and what belongs to
+# no crate: documentation, CI, configuration.
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 the hostmic contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# The driver and its pure logic: a port of Microsoft's audio driver samples, which keeps their
+# license. Both are credited for the whole of each folder, new files included, so that no ported
+# file is missed. `override` because the reuse tool otherwise takes a copyright line quoted in a
+# comment for the file's own.
+[[annotations]]
+path = ["driver/**", "driver-core/**"]
+precedence = "override"
+SPDX-FileCopyrightText = [
+    "Microsoft Corporation",
+    "2026 the hostmic contributors",
+]
+SPDX-License-Identifier = "MS-PL"
+
+# Adapted from the Contributor Covenant 2.0.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+SPDX-FileCopyrightText = [
+    "Coraline Ada Ehmke and the Contributor Covenant contributors",
+    "2026 the hostmic contributors",
+]
+SPDX-License-Identifier = "CC-BY-4.0"
