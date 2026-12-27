@@ -2,7 +2,8 @@
 
 This file is the source of truth for the project: read it before proposing anything, update it
 when a decision changes. One notion per pull request.
-The journal of the finished milestones (M0 to M6) is in [docs/history.md](docs/history.md).
+The journal of the finished milestones (M0 to M6) is in [docs/history.md](docs/history.md), and
+[docs/decisions.md](docs/decisions.md) indexes the lasting decisions with their reasons.
 
 ## Goal
 
@@ -265,7 +266,8 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
      `CONTRIBUTING.md` (#126, done);
    - writing a host: how to depend on the `hostmic` crate before it is on crates.io, in
      `README.md` (#128, done);
-   - an index of the lasting decisions, each with its reason, in `docs/decisions.md`;
+   - an index of the lasting decisions, each with its reason, in `docs/decisions.md`
+     (#130, done);
    - a map of the crates and of what to open to change what, in `docs/architecture.md`;
    - the identifiers a fork must rename, in `CONTRIBUTING.md`, once a check compares them
      between Cargo, the INF and the scripts (a text search misses some);
