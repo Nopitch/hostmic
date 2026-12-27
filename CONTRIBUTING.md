@@ -120,6 +120,42 @@ it handles input from user mode or from PortCls, it also gets a fuzz target in `
 that only runs in the kernel gets a reproducible procedure in [docs/test-vm.md](docs/test-vm.md),
 with what to expect. A pull request says how it was tested.
 
+## Renaming a fork
+
+This is for a fork you install or publish under another name, not for a fork made to open a pull
+request. Windows and the hosts tell drivers apart by the identifiers below. Two drivers that
+share them cannot be told apart on one machine: a host may attach to the wrong one, and
+installing one may replace the other.
+
+**Change all of these.** Generate new GUIDs, never edit an existing one.
+
+| Identifier | Now | Where |
+|---|---|---|
+| Interface GUID, which hosts look for | `{B2BFAFAE-4F0A-4295-B39B-E6B9F62EE08A}` | `abi/src/lib.rs`: the constant, its comment and its test |
+| Device class GUID of the host interface | `{FEFD76E2-6428-43C6-A8E1-776C497C8CB4}` | `driver/src/host_device.rs` |
+| Device ID of the host interface | `HOSTMIC\Host` | `DEVICE_ID` in `driver/src/host_device.rs`; `tools/vm/` |
+| Hardware ID | `ROOT\hostmic` | the INF, `driver/hostmic_driver.inx`; `tools/vm/` |
+| Service | `hostmic` | the INF (`AddService`); `tools/vm/` |
+| Driver file | `hostmic_driver.sys` | the package's name in `driver/Cargo.toml`, from which Cargo derives it, and `Cargo.lock`; the INF and its file name; `tools/vm/`; `.github/` |
+
+**Change what people see**, so that they know which driver they have:
+
+- the names in the INF's `[Strings]` (device, service, provider, disk, filters), and
+  `DESCRIPTION` in `driver/src/host_device.rs`;
+- the endpoint's name that the tools look for by default: `tools/capture-check/src/main.rs`,
+  `tools/measure/src/main.rs`, `tools/ioctl-fuzz/src/suspend.rs`;
+- the repository's address and its maintainer: `Cargo.toml`, `README.md`, `SECURITY.md`,
+  `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/`;
+- the commands in `README.md`, `docs/test-vm.md` and this file.
+
+**Keep** the license texts and the copyright notices.
+
+`cargo test --locked -p hostmic-driver-core` then compares the driver file, the service, the
+hardware ID, the device ID and the device's name between Cargo, the INF, the driver and the
+scripts, and fails on a partial rename. It checks neither the GUIDs nor the documents: search
+for the old values. Then test your driver in a virtual machine
+([docs/test-vm.md](docs/test-vm.md)). Two renamed drivers side by side have not been tried yet.
+
 ## Licensing of contributions
 
 By contributing, you agree that your contribution is licensed under the license of the crate it
