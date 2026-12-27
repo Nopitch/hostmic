@@ -94,6 +94,24 @@ Rust dependencies are crates from crates.io, pinned in `Cargo.lock` and fetched 
   -max_total_time=60`, and `cargo fuzz list` for the targets. The `fuzz` CI job runs each
   target for 60 s on every pull request and 10 minutes every week.
 
+### Without Windows
+
+Only `hostmic-driver` and `hostmic-sys` need the WDK. From Linux or macOS, with only rustup and
+a C toolchain (for the linker), you can lint and type-check everything else for Windows, and run
+the unit tests of the contract and of the driver's pure logic:
+
+```sh
+rustup target add x86_64-pc-windows-msvc
+cargo fmt --all --check
+cargo clippy --workspace --exclude hostmic-driver --exclude hostmic-sys --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+cargo test --locked -p hostmic-abi -p hostmic-driver-core
+```
+
+This does not build the driver, link or run the Windows programs, or run the tests of the host
+crate and the tools, which need Windows. The `driver` CI job covers the build, the lints and
+the tests on every pull request; the driver's behavior is still only tested in the virtual
+machine.
+
 ## Tests
 
 New functionality comes with automated tests. Logic that needs no kernel call lives in a crate

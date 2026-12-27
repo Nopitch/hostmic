@@ -262,7 +262,7 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
    #115). Documentation-only pull requests, in this order; they fit between the topics below
    and block none of them. Each gets its issue before its pull request:
    - working without Windows: what lints and type-checks from another system, in
-     `CONTRIBUTING.md`;
+     `CONTRIBUTING.md` (#126, done);
    - writing a host: how to depend on the `hostmic` crate before it is on crates.io, in
      `README.md`;
    - an index of the lasting decisions, each with its reason, in `docs/decisions.md`;
