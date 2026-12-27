@@ -258,13 +258,25 @@ After M6, in this order, one topic at a time. Each topic is a GitHub issue that 
 and when it is done; the pull request that does it closes it. GitHub milestones group them, with
 no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/history.md#m6-hardening)).
 
-1. **The plan's history** (#68): the notes of M1 to M5 move from this file to
-   `docs/history.md`, so that the plan reads as what is decided and what comes next.
+1. **Documentation for newcomers**, now that the plan's history has its own file (#68, done in
+   #115). Documentation-only pull requests, in this order; they fit between the topics below
+   and block none of them. Each gets its issue before its pull request:
+   - working without Windows: what lints and type-checks from another system, in
+     `CONTRIBUTING.md`;
+   - writing a host: how to depend on the `hostmic` crate before it is on crates.io, in
+     `README.md`;
+   - an index of the lasting decisions, each with its reason, in `docs/decisions.md`;
+   - a map of the crates and of what to open to change what, in `docs/architecture.md`;
+   - the identifiers a fork must rename, in `CONTRIBUTING.md`, once a check compares them
+     between Cargo, the INF and the scripts (a text search misses some);
+   - the license of every file in machine-readable form, in `REUSE.toml`.
 2. **M8, the first real host** (GitHub milestone "M8: first real host"):
    - a clock driven by the caller in the host crate, with a correction ratio, for a host clocked
      by a physical microphone (#69, carried over from M5; design in PLAN.md, M8);
    - Résonnance on the low layer, in the test VM, measured against the virtual cable it replaces;
-     hostmic's side is the ABI corrections it calls for (#70).
+     hostmic's side is the ABI corrections it calls for (#70);
+   - with them, a script that checks the build prerequisites, also run by the `driver` job, and
+     the host crate's pure modules tested outside Windows (issues to open).
 3. **0.1, a test release** (GitHub milestone "0.1: test release"):
    - the release workflow: a `v*` tag builds, attests and publishes the package, by the rules
      M7 already sets (#71);
@@ -278,7 +290,8 @@ no due dates. M8 comes before M7 (the M6 done note, in [docs/history.md](docs/hi
    - the endpoint's name chosen by the host (#76);
    - ETW (TraceLogging) instead of `DbgPrint` in the release driver (#77);
    - more formats: 44.1 and 96 kHz, 24-bit, 32-bit float, mono (#78);
-   - a C header and a C++ host example, once a real host has settled the API (#79).
+   - a C header and a C++ host example, once a real host has settled the API (#79);
+   - a script that creates the test VM, once there are outside testers (issue to open).
 5. **M7, signing** (above), once those are done.
 
 Also open, outside that order: saying which process holds the host interface when an `ATTACH`
