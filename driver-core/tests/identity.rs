@@ -29,9 +29,7 @@ fn path(name: &str) -> PathBuf {
     // Read when the test runs, not when it is built: two checkouts that share a target folder
     // would otherwise check each other's files.
     let manifest = env::var_os("CARGO_MANIFEST_DIR").expect("run by cargo test");
-    PathBuf::from(manifest)
-        .join("..")
-        .join(name)
+    PathBuf::from(manifest).join("..").join(name)
 }
 
 fn read(name: &str) -> String {
